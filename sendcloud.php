@@ -413,10 +413,14 @@ function castaneas_sendcloud_v3_to_address(array $order) {
         'postal_code' => trim((string) ($billing['cp'] ?? '')),
         'city' => trim((string) ($billing['ville'] ?? '')),
         'country_code' => strtoupper(trim((string) ($billing['pays'] ?? 'FR'))),
-        'phone_number' => trim((string) ($billing['tel'] ?? '')),
+        // Le transporteur exige un téléphone pour la livraison à domicile : sans numéro client,
+        // celui de la boutique (commandes passées quand le champ était facultatif).
+        'phone_number' => trim((string) ($billing['tel'] ?? '')) ?: CASTANEAS_SENDCLOUD_FALLBACK_PHONE,
         'email' => trim((string) ($order['email'] ?? '')),
     ];
 }
+
+const CASTANEAS_SENDCLOUD_FALLBACK_PHONE = '+33563661747';
 
 function castaneas_sendcloud_v3_service_point(array $order) {
     $shipping = is_array($order['shipping'] ?? null) ? $order['shipping'] : [];
