@@ -460,9 +460,13 @@ function castaneas_sendcloud_v3_parcels(array $order) {
         $labelNotes[] = 'Commande ' . $orderReference;
     }
 
+    // Sendcloud refuse plus de 40 caractères au total (séparateurs entre notes compris) :
+    // la note client est raccourcie (elle reste complète dans le back-office).
     $billing = is_array($order['billing'] ?? null) ? $order['billing'] : [];
-    if (!empty($billing['note'])) {
-        $labelNotes[] = trim((string) $billing['note']);
+    $customerNote = trim(preg_replace('/\s+/u', ' ', (string) ($billing['note'] ?? '')));
+    $room = 40 - mb_strlen(implode("\n", $labelNotes)) - ($labelNotes !== [] ? 1 : 0);
+    if ($customerNote !== '' && $room >= 4) {
+        $labelNotes[] = mb_strlen($customerNote) > $room ? rtrim(mb_substr($customerNote, 0, $room - 1)) . '…' : $customerNote;
     }
 
     if ($labelNotes !== []) {
