@@ -23,6 +23,14 @@ function castaneas_admin_session_open(array $options = []) {
         'httponly' => true,
         'samesite' => 'Strict',
     ]);
+    // Le nettoyage PHP par défaut efface une session au bout de 24 min sans écriture : la session
+    // admin (seulement relue) disparaissait en cours de travail. Dossier dédié, hors du site public,
+    // nettoyé uniquement après la durée de session admin.
+    $dir = getenv('CASTANEAS_SESSION_DIR') ?: dirname(__DIR__) . DIRECTORY_SEPARATOR . 'castaneas-sessions';
+    if ((is_dir($dir) || @mkdir($dir, 0700, true)) && is_writable($dir)) {
+        session_save_path($dir);
+    }
+    ini_set('session.gc_maxlifetime', (string) CASTANEAS_ADMIN_SESSION_TTL);
 
     return session_start($options);
 }

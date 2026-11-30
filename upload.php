@@ -12,11 +12,10 @@ require_once __DIR__ . '/storage.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
-// ── Vérification du token ─────────────────────────────────
-$token = isset($_SERVER['HTTP_X_ADMIN_TOKEN']) ? $_SERVER['HTTP_X_ADMIN_TOKEN'] : '';
+// ── Session admin ─────────────────────────────────────────
 if (!castaneas_admin_authorized()) {
     http_response_code(401);
-    echo json_encode(['error' => 'Unauthorized']);
+    echo json_encode(['error' => 'session admin expirée, reconnectez-vous (déconnexion puis connexion)']);
     exit;
 }
 
