@@ -294,7 +294,9 @@ function castaneas_sendcloud_error_message($value) {
 
     foreach (['message', 'detail', 'error_description', 'title'] as $key) {
         if (!empty($value[$key]) && is_scalar($value[$key])) {
-            return trim((string) $value[$key]);
+            // Champ concerné (ex. « /to_address/city ») pour savoir quoi corriger
+            $pointer = is_array($value['source'] ?? null) ? trim((string) ($value['source']['pointer'] ?? '')) : '';
+            return trim((string) $value[$key]) . ($pointer !== '' ? ' [' . $pointer . ']' : '');
         }
     }
 
@@ -402,16 +404,63 @@ function castaneas_sendcloud_parcel_dimensions(array $order) {
     return is_array($dimensions) ? $dimensions : null;
 }
 
-function castaneas_sendcloud_v3_to_address(array $order) {
-    $billing = is_array($order['billing'] ?? null) ? $order['billing'] : [];
-    $address = castaneas_sendcloud_split_address(($billing['adresse'] ?? '') . ' ' . ($billing['complement'] ?? ''));
+/** Coupe un texte à $max caractères sur une frontière de mot : [début, reste]. */
+function castaneas_sendcloud_cut($text, $max) {
+    $text = trim(preg_replace('/\s+/u', ' ', (string) $text));
+    if (mb_strlen($text) <= $max) {
+        return [$text, ''];
+    }
+    $head = mb_substr($text, 0, $max + 1);
+    $space = mb_strrpos($head, ' ');
+    $cut = $space !== false && $space >= (int) ($max / 2) ? $space : $max;
+
+    return [rtrim(mb_substr($text, 0, $cut)), trim(mb_substr($text, $cut))];
+}
+
+/**
+ * Adresse au format accepté par les transporteurs Sendcloud : rue ≤ 30 caractères (le surplus
+ * passe en 2e ligne avec le complément, ≤ 30), ville ≤ 26 (Saint → St, puis coupée).
+ */
+function castaneas_sendcloud_fit_address(array $billing) {
+    $street = trim(preg_replace('/\s+/u', ' ', (string) ($billing['adresse'] ?? '')));
+    $houseNumber = '';
+    // Format français « 12 bis rue … » : numéro en tête
+    if (preg_match('/^(\d+\s*(?:bis|ter|quater|[a-z])?)\b[\s,]+(.+)$/iu', $street, $m)) {
+        $houseNumber = preg_replace('/\s+/', '', $m[1]);
+        $street = trim($m[2]);
+    } else {
+        $split = castaneas_sendcloud_split_address($street);
+        $street = $split['address'];
+        $houseNumber = $split['house_number'];
+    }
+
+    [$line1, $overflow] = castaneas_sendcloud_cut($street, 30);
+    [$line2] = castaneas_sendcloud_cut(trim($overflow . ' ' . ($billing['complement'] ?? '')), 30);
+
+    $city = trim(preg_replace('/\s+/u', ' ', (string) ($billing['ville'] ?? '')));
+    if (mb_strlen($city) > 26) {
+        $city = preg_replace(['/\bsainte\b/iu', '/\bsaint\b/iu'], ['Ste', 'St'], $city);
+    }
 
     return [
-        'name' => trim((string) ($order['customer'] ?? 'Client Castaneas')),
+        'address' => $line1,
+        'house_number' => $houseNumber !== '' ? mb_substr($houseNumber, 0, 8) : '1',
+        'address_2' => $line2,
+        'city' => mb_substr($city, 0, 26),
+    ];
+}
+
+function castaneas_sendcloud_v3_to_address(array $order) {
+    $billing = is_array($order['billing'] ?? null) ? $order['billing'] : [];
+    $address = castaneas_sendcloud_fit_address($billing);
+
+    return [
+        'name' => mb_substr(trim((string) ($order['customer'] ?? 'Client Castaneas')), 0, 35),
         'address_line_1' => $address['address'],
         'house_number' => $address['house_number'],
+        'address_line_2' => $address['address_2'],
         'postal_code' => trim((string) ($billing['cp'] ?? '')),
-        'city' => trim((string) ($billing['ville'] ?? '')),
+        'city' => $address['city'],
         'country_code' => strtoupper(trim((string) ($billing['pays'] ?? 'FR'))),
         // Le transporteur exige un téléphone pour la livraison à domicile : sans numéro client,
         // celui de la boutique (commandes passées quand le champ était facultatif).
@@ -1016,7 +1065,7 @@ function castaneas_sendcloud_parcel_items(array $order) {
 
 function castaneas_sendcloud_payload(array $order) {
     $billing = $order['billing'] ?? [];
-    $address = castaneas_sendcloud_split_address(($billing['adresse'] ?? '') . ' ' . ($billing['complement'] ?? ''));
+    $address = castaneas_sendcloud_fit_address(is_array($billing) ? $billing : []);
     $config = castaneas_sendcloud_config();
     $orderReference = trim((string) ($order['id'] ?? ''));
 
@@ -1027,8 +1076,8 @@ function castaneas_sendcloud_payload(array $order) {
         'telephone' => (string) ($billing['tel'] ?? ''),
         'address' => $address['address'],
         'house_number' => $address['house_number'],
-        'address_2' => '',
-        'city' => (string) ($billing['ville'] ?? ''),
+        'address_2' => $address['address_2'],
+        'city' => $address['city'],
         'postal_code' => (string) ($billing['cp'] ?? ''),
         'country' => (string) ($billing['pays'] ?? 'FR'),
         'quantity' => 1,
