@@ -889,7 +889,11 @@
                 <div class="relay-point__meta">${[point.address.street + ' ' + point.address.houseNumber, point.address.postalCode + ' ' + point.address.city, point.carrier.name].filter(Boolean).join(' · ')}</div>
               </button>`;
           }).join('')
-        : '<div class="relay-empty">Choisissez un mode relais pour charger les points disponibles.</div>';
+        : shippingState.relayLoading
+          ? '<div class="relay-empty">Recherche des points relais proches…</div>'
+          : shippingState.relayError
+            ? '<div class="relay-empty" style="color:#b3261e;">' + shippingState.relayError + '</div>'
+            : '<div class="relay-empty">Aucun point relais trouvé près de cette adresse. Vérifiez le code postal et la ville, ou choisissez la livraison à domicile.</div>';
     } else {
       relayPointsEl.innerHTML = '';
     }
@@ -897,30 +901,47 @@
     persistCheckoutShipping();
   }
 
+  let servicePointsRequestId = 0;
+
   async function loadServicePoints() {
+    const requestId = ++servicePointsRequestId;
     const option = selectedShippingOption();
+    shippingState.relayError = '';
     if (!option || shippingState.selectedType !== 'relay') {
+      shippingState.relayLoading = false;
       shippingState.relayPoints = [];
       shippingState.selectedRelayPointId = null;
       renderShippingOptions();
       return;
     }
 
-    const response = await fetch(SERVICE_POINTS_ENDPOINT, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        billing: getBillingPayload(),
-        carrierCodes: [option.carrier.code],
-      }),
-    });
-    const result = await response.json().catch(() => null);
-    if (!response.ok || !result || !result.ok) {
+    shippingState.relayLoading = true;
+    shippingState.relayPoints = [];
+    renderShippingOptions();
+
+    let response = null;
+    let result = null;
+    try {
+      response = await fetch(SERVICE_POINTS_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          billing: getBillingPayload(),
+          carrierCodes: [option.carrier.code],
+        }),
+      });
+      result = await response.json().catch(() => null);
+    } catch (_) {
+      result = null;
+    }
+    // Une réponse plus récente (autre transporteur, adresse modifiée) a déjà pris le relais
+    if (requestId !== servicePointsRequestId) return;
+    shippingState.relayLoading = false;
+
+    if (!response || !response.ok || !result || !result.ok) {
       shippingState.relayPoints = [];
       shippingState.selectedRelayPointId = null;
-      const statusEl = document.getElementById('shipping-status');
-      statusEl.textContent = result && result.error ? result.error : 'Impossible de charger les points relais.';
-      statusEl.classList.add('error');
+      shippingState.relayError = 'Impossible de charger les points relais pour cette adresse. Vérifiez le code postal et la ville, ou choisissez la livraison à domicile.';
       renderShippingOptions();
       return;
     }
@@ -984,9 +1005,16 @@
         return;
       }
 
+      const previousOption = selectedShippingOption();
       shippingState.loading = false;
       shippingState.home = Array.isArray(result.home) ? result.home : [];
       shippingState.relay = Array.isArray(result.relay) ? result.relay : [];
+      // Même transporteur renvoyé sous un autre code (ex. service_point / service_point_qr) : on garde le choix du client
+      const sameCarrier = previousOption && previousOption.carrier && (shippingState.selectedType === 'relay' ? shippingState.relay : shippingState.home)
+        .find(option => option.code !== previousOption.code && option.carrier && option.carrier.code === previousOption.carrier.code);
+      if (sameCarrier && ![...shippingState.home, ...shippingState.relay].some(option => option.code === shippingState.selectedCode)) {
+        shippingState.selectedCode = sameCarrier.code;
+      }
       const stillValid = [...shippingState.home.map(option => ['home', option.code]), ...shippingState.relay.map(option => ['relay', option.code])]
         .some(([type, code]) => type === shippingState.selectedType && code === shippingState.selectedCode);
       if (!stillValid) {
@@ -1027,7 +1055,7 @@
   }
 
   function bindShippingInputs() {
-    ['f-adresse', 'f-complement', 'f-cp', 'f-ville', 'f-pays', 'f-email', 'f-tel'].forEach(id => {
+    ['f-adresse', 'f-complement', 'f-cp', 'f-ville', 'f-pays'].forEach(id => {
       const field = document.getElementById(id);
       if (!field) return;
       field.addEventListener('input', queueShippingRefresh);

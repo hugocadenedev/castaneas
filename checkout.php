@@ -757,12 +757,19 @@ function castaneas_checkout_service_points(array $billing, array $carrierCodes) 
         'address_city' => trim((string) ($billing['ville'] ?? '')),
         'limit' => 8,
     ];
+    // Adresse sans numéro (lieu-dit, route…) : Sendcloud refuse un numéro vide
+    foreach (['address_street', 'address_house_number'] as $field) {
+        if ($query[$field] === '') {
+            unset($query[$field]);
+        }
+    }
     foreach ($carrierCodes as $carrierCode) {
         $query['carrier_code'][] = $carrierCode;
     }
 
     $response = castaneas_sendcloud_v3_request('GET', 'service-points', null, $query);
-    if ($response['ok'] && (($response['data']['data']['geocoding']['status'] ?? '') === 'not_found')) {
+    // Adresse introuvable ou refusée : recherche autour du code postal et de la ville
+    if (!$response['ok'] || (($response['data']['data']['geocoding']['status'] ?? '') === 'not_found')) {
         unset($query['address_street'], $query['address_house_number']);
         $fallbackResponse = castaneas_sendcloud_v3_request('GET', 'service-points', null, $query);
         if ($fallbackResponse['ok']) {

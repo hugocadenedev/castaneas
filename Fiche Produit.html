@@ -1845,11 +1845,13 @@ function updateSelectedVariant(pid) {
     // Produit inconnu ou retiré : pas de contenu du modèle affiché
     var mainEl = document.querySelector('main.product');
     if (mainEl) {
-      mainEl.innerHTML = '<section style="text-align:center;padding:80px 16px 120px;">'
+      // Contenu du modèle masqué (pas supprimé : les scripts de la page s'y rattachent)
+      Array.prototype.forEach.call(mainEl.children, function (child) { child.style.display = 'none'; });
+      mainEl.insertAdjacentHTML('beforeend', '<section style="text-align:center;padding:80px 16px 120px;">'
         + '<h1 class="info__title">Produit <em>introuvable.</em></h1>'
         + '<p class="info__desc" style="margin:16px auto 28px;max-width:460px;">Ce produit n\'existe plus ou son adresse a changé.</p>'
         + '<a href="/" class="buy-cta" style="display:inline-flex;width:auto;padding:0 28px;">Voir la boutique</a>'
-        + '</section>';
+        + '</section>');
     }
     document.title = 'Produit introuvable · Castaneas';
     var robotsMeta = document.querySelector('meta[name="robots"]');
