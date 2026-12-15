@@ -194,9 +194,12 @@
       + '<p class="product-desc">' + (p.desc || '') + '</p>'
       + '<div class="product-foot">'
       + '<span class="product-price">' + (priceFrom ? 'À partir de ' : '') + startingPrice.toFixed(2).replace('.', ',') + '\u20ac</span>'
-      + '<button class="add-btn" data-add=\'' + addData + '\'>Ajouter '
-      + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5v14" stroke-linecap="round"/></svg>'
-      + '</button>'
+      + (p.stock === 'out_of_stock'
+        // data-add conservé : le clic sur la carte s'en sert pour ouvrir la fiche
+        ? '<button class="add-btn" type="button" disabled data-add=\'' + addData + '\' style="opacity:.55;cursor:not-allowed;">Rupture</button>'
+        : '<button class="add-btn" data-add=\'' + addData + '\'>Ajouter '
+          + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5v14" stroke-linecap="round"/></svg>'
+          + '</button>')
       + '</div></div></article>';
   }
 

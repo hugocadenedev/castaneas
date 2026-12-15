@@ -101,12 +101,20 @@
     };
   }
 
+  // Produit marqué « Rupture » dans le back-office : ne peut pas être ajouté au panier
+  function isOutOfStock(id) {
+    const product = window.SiteData && SiteData.getProductById ? SiteData.getProductById(id) : null;
+    return !!(product && product.stock === 'out_of_stock');
+  }
+
   function add(product) {
+    if (isOutOfStock(product.id)) return false;
     const enriched = enrichCartProduct(product);
     const existing = state.items.find(i => i.id === enriched.id && i.variant === enriched.variant);
     if (existing) existing.qty += enriched.qty || 1;
     else state.items.push({ ...enriched, qty: enriched.qty || 1 });
     save(); render();
+    return true;
   }
 
   function update(id, variant, qty) {
@@ -153,6 +161,7 @@
         <div>
           <div class="cart-item-name">${esc(i.name)}</div>
           <div class="cart-item-meta">${esc(meta)}</div>
+          ${isOutOfStock(i.id) ? '<div class="cart-item-meta" style="color:#b3261e;font-weight:700;">En rupture de stock : merci de le retirer</div>' : ''}
           ${renderCartBoxDetails(i)}
           <div class="qty-ctrl">
             <button data-qty="dec" data-id="${esc(i.id)}" data-variant="${esc(i.variant || '')}">−</button>
@@ -213,14 +222,14 @@
     ], { duration: 750, easing: 'cubic-bezier(.5, -0.2, .7, 1)' }).onfinish = () => dot.remove();
   }
 
-  function toast(msg) {
+  function toast(msg, isError) {
     let t = document.querySelector('.toast');
     if (!t) {
       t = document.createElement('div');
       t.className = 'toast';
       document.body.appendChild(t);
     }
-    t.innerHTML = `<span class="toast-check">✓</span> ${msg}`;
+    t.innerHTML = isError ? `<span class="toast-check" style="background:#b3261e;">!</span> ${msg}` : `<span class="toast-check">✓</span> ${msg}`;
     requestAnimationFrame(() => t.classList.add('show'));
     clearTimeout(t._t);
     t._t = setTimeout(() => t.classList.remove('show'), 2200);
@@ -235,14 +244,15 @@
     if (close) closeDrawer();
     if (addBtn) {
       const product = JSON.parse(addBtn.dataset.add);
-      add(product);
-      flyToCart(addBtn, product.image);
-      toast(`${product.name} ajouté au panier`);
+      addToCartUI(product, addBtn);
     }
   });
 
   function addToCartUI(product, btn) {
-    add(product);
+    if (!add(product)) {
+      toast(`${product.name} est en rupture de stock`, true);
+      return;
+    }
     flyToCart(btn, product.image);
     toast(`${product.name} ajouté au panier`);
   }

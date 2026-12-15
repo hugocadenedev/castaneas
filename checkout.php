@@ -1209,6 +1209,14 @@ if ($body === null) {
 }
 
 $rawItems = is_array($body['items'] ?? null) ? $body['items'] : [];
+// Produit passé en rupture (dans le back-office) : la commande est refusée, en nommant le produit
+$catalog = castaneas_checkout_products_index();
+foreach ($rawItems as $rawItem) {
+    $catalogProduct = is_array($rawItem) ? ($catalog[$rawItem['id'] ?? ''] ?? null) : null;
+    if ($catalogProduct && ($catalogProduct['stock'] ?? '') === 'out_of_stock') {
+        castaneas_checkout_response(400, ['ok' => false, 'code' => 'out_of_stock', 'error' => '« ' . ($catalogProduct['name'] ?? 'Un produit') . ' » est en rupture de stock. Merci de le retirer de votre panier.']);
+    }
+}
 $items = castaneas_checkout_normalize_items($rawItems);
 if (!$items) {
     castaneas_checkout_response(400, ['ok' => false, 'error' => 'Panier vide.']);

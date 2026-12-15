@@ -2187,7 +2187,17 @@ function closeZoom() {
 function updateBuyCta() {
   var total = (selectedPrice * qty).toFixed(2).replace('.', ',');
   document.getElementById('prod-price').textContent = formatEur(selectedPrice);
-  document.getElementById('buy-cta').innerHTML = 'Ajouter au panier · ' + total + '€ '
+  var buyCta = document.getElementById('buy-cta');
+  var variant = _product ? getCurrentVariant() : null;
+  var outOfStock = !!(variant && variant.stock === 'out_of_stock');
+  buyCta.disabled = outOfStock;
+  buyCta.style.opacity = outOfStock ? '.55' : '';
+  buyCta.style.cursor = outOfStock ? 'not-allowed' : '';
+  if (outOfStock) {
+    buyCta.textContent = 'En rupture de stock';
+    return;
+  }
+  buyCta.innerHTML = 'Ajouter au panier · ' + total + '€ '
     + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 7h14l-1.5 11.5a2 2 0 0 1-2 1.5h-7a2 2 0 0 1-2-1.5L5 7Z"/><path d="M9 7V5a3 3 0 0 1 6 0v2" stroke-linecap="round"/></svg>';
 }
 
